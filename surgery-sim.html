@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>OR Simulator – Surgeon’s Day</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0b1118;--panel:#111b26;--tx:#e6eef6;--mu:#8aa0b4;--ac:#2ec4b6;--rd:#ff4d5e;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--bg:#0b1118;--panel:#111b26;--tx:#e6eef6}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.p{position:absolute;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid #223446;border-radius:12px;padding:12px 14px;backdrop-filter:blur(6px)}
+#book{inset:0;margin:auto;width:min(440px,92vw);height:fit-content;z-index:5}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:12px;letter-spacing:.1em;color:var(--mu);margin:12px 0 6px;text-transform:uppercase}
+label{display:block;padding:8px 10px;border:1px solid #223446;border-radius:8px;margin:4px 0;cursor:pointer;font-size:14px}
+label:has(input:checked){border-color:var(--ac);background:#12303a}
+select,input[type=date]{width:100%;padding:8px;background:#0b1118;color:var(--tx);border:1px solid #223446;border-radius:8px}
+button{background:var(--ac);color:#04221f;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:14px}
+button:disabled{opacity:.4}
+#hud{display:none}
+#vit{top:10px;right:10px;width:190px;font-variant-numeric:tabular-nums}
+#vit b{font-size:26px}#ecg{width:100%;height:50px;display:block}
+#task{left:10px;top:10px;max-width:min(330px,60vw)}
+#task small{color:var(--mu)}
+#bar{height:6px;background:#1a2a3a;border-radius:4px;margin-top:8px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .4s}
+#tools{left:10px;bottom:10px;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 20px)}
+#tools button{background:#1b2c3d;color:var(--tx)}
+#tip{pointer-events:none;display:none;z-index:4;padding:6px 10px;font-size:13px}
+#end{inset:0;margin:auto;width:min(380px,90vw);height:fit-content;display:none;text-align:center;z-index:6}
+</style></head><body>
+<canvas id="c"></canvas>
+
+<div class="p" id="book">
+ <h1>🏥 Surgery Booking Desk</h1><div style="color:var(--mu);font-size:13px">Book the procedure, then scrub in and operate.</div>
+ <h2>Procedure</h2>
+ <label><input type="radio" name="pr" value="app" checked> Appendectomy <small style="color:var(--mu)">– inflamed appendix, lower right abdomen</small></label>
+ <label><input type="radio" name="pr" value="gb"> Cholecystectomy <small style="color:var(--mu)">– gallbladder removal, upper right abdomen</small></label>
+ <h2>Patient</h2>
+ <select id="pt"><option>A. Sharma, 24 · acute abdominal pain</option><option>R. Patel, 41 · gallstone attacks</option><option>M. Costa, 33 · fever, right-sided pain</option></select>
+ <h2>Date &amp; slot</h2>
+ <div style="display:flex;gap:8px"><input type="date" id="dt"><select id="tm"><option>08:00</option><option>10:30</option><option>14:00</option></select></div>
+ <p id="conf" style="color:var(--ac);font-size:13px;min-height:18px"></p>
+ <button id="go">Confirm booking &amp; enter OR</button>
+</div>
+
+<div id="hud">
+ <div class="p" id="task"><b id="tt"></b><br><small id="td"></small><div id="bar"><i></i></div></div>
+ <div class="p" id="vit">
+  <small style="color:var(--mu)">HEART RATE</small><br><b id="hr" style="color:var(--rd)">72</b> <small>bpm</small>
+  <canvas id="ecg" width="170" height="50"></canvas>
+  <small style="color:var(--mu)">BP</small> <b style="font-size:16px" id="bp">120/80</b>
+  <small style="color:var(--mu);margin-left:6px">SpO₂</small> <b style="font-size:16px" id="sp">99%</b><br>
+  <small style="color:var(--mu)">Blood loss</small><div id="bar" style="margin-top:4px"><i id="bl" style="background:var(--rd)"></i></div>
+ </div>
+ <div class="p" id="tools"><button id="act">Start</button><button id="skin">Toggle skin</button><button id="lab">Labels: on</button></div>
+</div>
+<div class="p" id="tip"></div>
+<div class="p" id="end"><h1 id="et"></h1><p id="es" style="color:var(--mu)"></p><button onclick="location.reload()">New case</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const d=new Date();d.setDate(d.getDate()+1);$('dt').value=d.toISOString().slice(0,10);
+let proc='app',booked=false;
+$('go').onclick=()=>{
+  proc=document.querySelector('input[name=pr]:checked').value;
+  $('conf').textContent='✔ Booked: '+$('pt').value.split(',')[0]+' · '+$('dt').value+' '+$('tm').value;
+  $('go').disabled=true;
+  setTimeout(()=>{$('book').style.display='none';$('hud').style.display='block';start();},1100);
+};
+
+const cv=$('c'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,50);
+S.add(new THREE.HemisphereLight(0xcfe8ff,0x301018,.8));
+const sl=new THREE.SpotLight(0xffffff,1.2,0,.6,.5);sl.position.set(0,5,4);S.add(sl);
+const rim=new THREE.PointLight(0x2ec4b6,.6);rim.position.set(-3,1,-3);S.add(rim);
+// table
+const table=new THREE.Mesh(new THREE.BoxGeometry(2.8,.1,5.8),new THREE.MeshStandardMaterial({color:0x2a3d52,metalness:.5,roughness:.5}));
+table.position.set(0,-1.35,0);S.add(table);
+const body=new THREE.Group();S.add(body);body.rotation.x=-Math.PI/2;body.position.set(0,-.66,-.4);
+
+const org={},meshes=[];
+function mat(c,o={}){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.45,metalness:.05},o))}
+function add(name,geo,c,pos,sc,info,o){
+  const m=new THREE.Mesh(geo,mat(c,o));m.position.set(...pos);if(sc)m.scale.set(...sc);
+  m.userData={name,info};body.add(m);org[name]=m;meshes.push(m);return m;
+}
+const SP=(r=1)=>new THREE.SphereGeometry(r,32,24);
+// skin torso
+const skin=new THREE.Mesh(new THREE.LatheGeometry([[.78,-1.15],[.8,-.8],[.72,-.3],[.74,.3],[.9,.9],[.98,1.3],[.5,1.5],[.16,1.65]].map(p=>new THREE.Vector2(p[0],p[1])),48),mat(0xe0b49a,{transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false}));
+skin.scale.z=.65;body.add(skin);const sk=mat(0xd9a78c,{roughness:.7});
+const jt=(p,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),sk);m.position.set(...p);body.add(m)};
+const seg=(a,b,r1,r2,m=sk)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A);const g=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,v.length(),16),m);g.position.copy(A).add(B).multiplyScalar(.5);g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());body.add(g)};
+const hd=new THREE.Mesh(new THREE.SphereGeometry(.22,32,24),sk);hd.scale.set(.88,1.18,1);hd.position.set(0,2.0,-.3);body.add(hd);
+seg([0,1.55,-.12],[0,1.85,-.28],.12,.1);
+const nose=new THREE.Mesh(new THREE.ConeGeometry(.03,.07,10),sk);nose.rotation.x=Math.PI/2;nose.position.set(0,1.98,-.05);body.add(nose);
+[-1,1].forEach(s=>{const e=new THREE.Mesh(new THREE.BoxGeometry(.07,.012,.02),mat(0x4a2e25));e.position.set(s*.085,2.07,-.085);body.add(e);jt([s*.19,2.0,-.3],.04)});
+const cap=new THREE.Mesh(new THREE.SphereGeometry(.235,32,16,0,Math.PI*2,0,Math.PI*.38),mat(0x2f8f83,{roughness:.9,side:THREE.DoubleSide}));cap.scale.set(.92,1.2,1.06);cap.position.set(0,2.0,-.3);body.add(cap);
+const mk=new THREE.Mesh(new THREE.BoxGeometry(.26,.15,.07),mat(0x9ad6e6,{roughness:.9}));mk.position.set(0,1.87,-.1);body.add(mk);
+[-1,1].forEach(s=>{
+ jt([s*.98,1.25,-.38],.15);jt([s*1.1,.4,-.5],.09);jt([s*1.2,-.42,-.52],.065);
+ seg([s*.98,1.25,-.38],[s*1.1,.4,-.5],.13,.09);seg([s*1.1,.4,-.5],[s*1.2,-.42,-.52],.09,.065);
+ const hand=new THREE.Mesh(new THREE.SphereGeometry(.08,14,10),sk);hand.scale.set(1,1.5,.5);hand.position.set(s*1.22,-.58,-.55);body.add(hand);
+ for(let f=0;f<4;f++)seg([s*(1.17+f*.025),-.62,-.55],[s*(1.18+f*.025),-.84,-.56],.017,.014);
+ jt([s*.3,-1.2,-.42],.17);jt([s*.31,-2.1,-.45],.11);jt([s*.31,-3.0,-.46],.07);
+ seg([s*.3,-1.2,-.42],[s*.31,-2.1,-.45],.17,.11);seg([s*.31,-2.1,-.45],[s*.31,-3.0,-.46],.11,.07);
+ const ft=new THREE.Mesh(new THREE.SphereGeometry(.09,14,10),sk);ft.scale.set(1,1,2);ft.position.set(s*.31,-3.08,-.38);body.add(ft);
+});
+const dr=new THREE.Mesh(new THREE.BoxGeometry(1.15,2.1,.62),mat(0x2f8f83,{roughness:.95}));dr.position.set(0,-2.13,-.33);body.add(dr);
+const lm=()=>{};lm(new THREE.SphereGeometry(.22,24,18),[0,1.95,0]);lm(new THREE.CylinderGeometry(.1,.12,.3,16),[0,1.7,0]);[-1,1].forEach(s=>{lm(new THREE.CylinderGeometry(.09,.11,1.5,16),[s*1.1,.55,0],[0,0,s*.1]);lm(new THREE.SphereGeometry(.1,12,10),[s*1.2,-.22,0]);lm(new THREE.CylinderGeometry(.14,.1,1.7,16),[s*.3,-2.0,0]);lm(new THREE.SphereGeometry(.12,12,10),[s*.3,-2.9,.05])});
+// skeleton
+const bone=0xe8e0cc;
+const spine=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,2.3,12),mat(bone));spine.position.set(0,.2,-.46);body.add(spine);
+for(let i=0;i<9;i++){const y=1.25-i*.11;const rx=.45+.14*Math.sin((i+1)/10*Math.PI),rz=.3+.1*Math.sin((i+1)/10*Math.PI);
+  const rp=[];for(let k=0;k<=24;k++){const f=.3+k/24*(Math.PI*2-.6);rp.push(new THREE.Vector3(rx*Math.sin(f),0,rz*Math.cos(f)))}const rb=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rp),48,.022,6),mat(bone));
+  rb.position.set(0,y,-.05);body.add(rb);}
+const ster=new THREE.Mesh(new THREE.BoxGeometry(.1,.7,.04),mat(bone));ster.position.set(0,1.0,.36);body.add(ster);
+const pelvis=new THREE.Mesh(new THREE.TorusGeometry(.5,.07,10,30),mat(bone));pelvis.rotation.x=Math.PI/2.4;pelvis.position.set(0,-.95,-.05);pelvis.scale.set(1,.7,1);body.add(pelvis);
+// organs (x<0 = patient’s right)
+add('Lung (R)',SP(),0xd98a95,[-.3,.95,0],[.24,.42,.22],'Right lung has 3 lobes.',{transparent:true,opacity:.85});
+add('Lung (L)',SP(),0xd98a95,[.3,.95,0],[.22,.42,.22],'Left lung has 2 lobes (cardiac notch).',{transparent:true,opacity:.85});
+add('Heart',SP(),0xc2253a,[.1,.85,.15],[.2,.26,.19],'Four chambers; pumps ~5 L/min.');
+add('Liver',SP(),0x7a2e1e,[-.25,.42,.1],[.5,.2,.3],'Largest internal organ; sits in the right upper quadrant.');
+add('Stomach',SP(),0xe08a7a,[.28,.38,.12],[.28,.2,.2],'J-shaped; left upper quadrant.');
+add('Spleen',SP(),0x6a2a4a,[.55,.4,-.1],[.1,.17,.1],'Filters blood; left, behind stomach.');
+add('Kidney (R)',SP(),0x9a3b3b,[-.3,.1,-.3],[.12,.2,.1],'Retroperitoneal; sits slightly lower than left.');
+add('Kidney (L)',SP(),0x9a3b3b,[.3,.15,-.3],[.12,.2,.1],'Retroperitoneal; left kidney sits a bit higher.');
+add('Gallbladder',SP(),0x4fa86a,[-.15,.28,.28],[.07,.14,.07],'Stores bile; under the liver.');
+add('Bladder',SP(),0xe8b86a,[0,-.8,.1],[.17,.14,.15],'Pelvic organ.');
+// intestines
+const pts=[];for(let i=0;i<=60;i++){const t=i/60;pts.push(new THREE.Vector3(Math.sin(t*Math.PI*9)*.4,.0-t*.65+Math.sin(t*20)*.03,.2+Math.cos(t*Math.PI*9)*.12));}
+const gi=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),200,.065,12),mat(0xe9a39a));
+gi.userData={name:'Small intestine',info:'About 6 m long in life.'};body.add(gi);meshes.push(gi);org['Small intestine']=gi;
+const colon=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-.5,-.55,.12),new THREE.Vector3(-.52,0,.12),new THREE.Vector3(-.3,.15,.2),new THREE.Vector3(.3,.15,.2),new THREE.Vector3(.52,0,.12),new THREE.Vector3(.5,-.5,.12),new THREE.Vector3(.15,-.7,.1)]),80,.075,12),mat(0xc98a6a));
+colon.userData={name:'Large intestine',info:'Frames the small intestine.'};body.add(colon);meshes.push(colon);org['Large intestine']=colon;
+const apx=add('Appendix',new THREE.CylinderGeometry(.03,.025,.22,10),0xff6a55,[-.5,-.68,.14],null,'Worm-shaped pouch off the cecum. Inflamed here.',{emissive:0x551100});
+apx.rotation.z=.6;
+
+const marker=new THREE.Mesh(SP(.08),new THREE.MeshBasicMaterial({color:0x2ec4b6}));body.add(marker);
+const sites={app:new THREE.Vector3(-.5,-.62,.52),gb:new THREE.Vector3(-.15,.28,.52)};
+const sutures=[];
+
+// camera orbit
+let az=0,el=1.0,dist=6.5,drag=false,lx=0,ly=0,moved=0;
+cv.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;moved=0});
+addEventListener('pointerup',e=>{if(drag&&moved<5&&e.target===cv)pick(e);drag=false});
+addEventListener('pointermove',e=>{
+  if(drag){az-=(e.clientX-lx)*.008;el=Math.max(-.3,Math.min(1.5,el+(e.clientY-ly)*.006));moved+=Math.abs(e.clientX-lx)+Math.abs(e.clientY-ly);lx=e.clientX;ly=e.clientY}
+  hover(e)});
+cv.addEventListener('wheel',e=>{dist=Math.max(2.5,Math.min(8,dist+e.deltaY*.004));e.preventDefault()},{passive:false});
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+const ray=new THREE.Raycaster(),mp=new THREE.Vector2();
+function cast(e,list){mp.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mp,cam);return ray.intersectObjects(list,false)}
+let labels=true;
+function hover(e){
+  if(!started)return;const h=cast(e,meshes)[0],t=$('tip');
+  if(h&&labels){t.style.display='block';t.style.left=e.clientX+14+'px';t.style.top=e.clientY+14+'px';t.innerHTML='<b>'+h.object.userData.name+'</b><br><small style="color:var(--mu)">'+h.object.userData.info+'</small>'}else t.style.display='none';
+}
+
+// game state
+let started=false,step=0,score=100,blood=0,hr=72,anesth=false,target,removing=false,sc=0;
+const STEPS=[
+ ['1 · Anesthesia','Administer general anesthesia and check vitals.','Give anesthesia'],
+ ['2 · Incision','Click the glowing marker on the skin to make the incision.','—'],
+ ['3 · Identify','Find and click the target organ. Wrong organs cost points!','—'],
+ ['4 · Clamp & remove','Ligate vessels and excise the organ.','Clamp & excise'],
+ ['5 · Suture','Click each suture point to close the wound.','—']];
+function setStep(n){step=n;const s=STEPS[n];$('tt').textContent=s[0];$('td').textContent=s[1];$('act').textContent=s[2];$('act').disabled=!(n==0||n==3);$('bar').firstElementChild.style.width=n/5*100+'%'}
+function start(){started=true;target=proc=='app'?org['Appendix']:org['Gallbladder'];marker.position.copy(sites[proc]);marker.visible=false;setStep(0);
+  $('td').textContent+=' Target: '+(proc=='app'?'appendix':'gallbladder')+'.'}
+$('act').onclick=()=>{
+  if(step==0){anesth=true;hr=62;setStep(1);marker.visible=true}
+  else if(step==3){removing=true;$('act').disabled=true}
+};
+$('skin').onclick=()=>{skin.visible=!skin.visible};
+$('lab').onclick=()=>{labels=!labels;$('lab').textContent='Labels: '+(labels?'on':'off')};
+function bleed(a){blood=Math.min(100,blood+a);score=Math.max(0,score-a*2);hr+=a*1.5}
+function pick(e){
+  if(!started)return;
+  if(step==1){if(cast(e,[marker])[0]){marker.visible=false;skin.material.opacity=.07;
+    const l=new THREE.Mesh(new THREE.BoxGeometry(.4,.02,.02),new THREE.MeshBasicMaterial({color:0x9b1020}));l.position.copy(sites[proc]);l.position.z+=.01;body.add(l);
+    for(let i=0;i<4;i++){const s=new THREE.Mesh(SP(.04),new THREE.MeshBasicMaterial({color:0x2ec4b6}));s.position.copy(sites[proc]).add(new THREE.Vector3(-.15+i*.1,0,.04));s.visible=false;body.add(s);sutures.push(s)}
+    setStep(2)}else{bleed(1)}}
+  else if(step==2){const h=cast(e,meshes)[0];if(!h)return;
+    if(h.object===target){target.material.emissive.setHex(0x886600);setStep(3)}else{bleed(4);$('td').textContent='Wrong organ: '+h.object.userData.name+'. Bleeding increased!'}}
+  else if(step==4){const h=cast(e,sutures.filter(s=>s.visible))[0];if(h){h.visible=false;sc++;if(sc>=4)finish()}}
+}
+function finish(){started=false;const g=score>=90?'A':score>=70?'B':score>=45?'C':'D';
+  $('end').style.display='block';$('et').textContent='Surgery complete · Grade '+g;
+  $('es').textContent='Score '+Math.round(score)+'/100 · Blood loss '+Math.round(blood)+'%. The patient is stable and moving to recovery.'}
+// loop
+const ecg=$('ecg').getContext('2d');let ex=0,ey=25,t0=0;
+function loop(t){
+  requestAnimationFrame(loop);const tt=t/1000,dt=Math.min(tt-t0,.05);t0=tt;
+  cam.position.set(Math.sin(az)*Math.cos(el)*dist,Math.sin(el)*dist-.5,Math.cos(az)*Math.cos(el)*dist-.4);cam.lookAt(0,-.5,-.4);
+  const beat=Math.pow(Math.max(0,Math.sin(tt*hr/60*Math.PI*2)),8);
+  org['Heart'].scale.setScalar(1+beat*.1);
+  const br=Math.sin(tt*1.6)*.05;org['Lung (R)'].scale.set(.24+br*.5,.42+br,.22+br*.5);org['Lung (L)'].scale.set(.22+br*.5,.42+br,.22+br*.5);
+  if(marker.visible)marker.scale.setScalar(1+Math.sin(tt*6)*.3);
+  sutures.forEach((s,i)=>{if(step==4)s.visible=s.visible||false});
+  if(removing){const s=target.scale;const k=Math.max(0,1-dt*1.2);target.scale.set(s.x*k,s.y*k,s.z*k);target.position.z+=dt*.8;target.position.y+=dt*.3;bleed(dt*3);
+    if(target.scale.x<.01&&target.scale.y<.01||target.position.z>1.2){removing=false;target.visible=false;sutures.forEach(s=>s.visible=true);setStep(4)}}
+  if(started){hr+=((anesth?64:72)+blood*.6-hr)*dt*.5;}
+  const spo=Math.round(Math.max(70,99-blood*.25));
+  $('hr').textContent=Math.round(hr);$('bp').textContent=Math.round(120-blood*.6)+'/'+Math.round(80-blood*.4);$('sp').textContent=spo+'%';$('bl').style.width=blood+'%';
+  // ecg
+  ex+=2;const y=25-beat*20+(Math.random()-.5);ecg.fillStyle='rgba(17,27,38,.25)';ecg.fillRect(ex,0,6,50);
+  ecg.strokeStyle='#4dff9d';ecg.beginPath();ecg.moveTo(ex-2,ey);ecg.lineTo(ex,y);ecg.stroke();ey=y;if(ex>170){ex=0}
+  R.render(S,cam);
+}
+requestAnimationFrame(loop);
+</script></body></html>
