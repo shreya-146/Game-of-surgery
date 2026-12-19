@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OR Simulator – Surgeon’s Day</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0b1118;
+  --panel: #111b26;
+  --panel-border: #223446;
+  --tx: #e6eef6;
+  --mu: #8aa0b4;
+  --ac: #2ec4b6;
+  --ac-dim: rgba(46, 196, 182, 0.16);
+  --rd: #ff4d5e;
+  --rd-dim: rgba(255, 77, 94, 0.18);
+  --yw: #f5b749;
+  --bl: #4da6ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--tx); font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+body { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+#c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.panel {
+  position: absolute;
+  background: rgba(17, 27, 38, 0.9);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* Pre-Op Booking Desk Modal */
+#book {
+  inset: 0;
+  margin: auto;
+  width: min(500px, 94vw);
+  height: fit-content;
+  max-height: 92vh;
+  overflow-y: auto;
+  z-index: 20;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ac);
+  background: var(--ac-dim);
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+h1 { font-size: 21px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.02em; }
+h2 { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--mu); margin: 14px 0 6px; text-transform: uppercase; }
+
+.proc-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  margin: 6px 0;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background: rgba(11, 17, 24, 0.5);
+}
+.proc-opt:hover { border-color: #36526e; background: rgba(24, 38, 54, 0.65); }
+.proc-opt:has(input:checked) { border-color: var(--ac); background: rgba(18, 48, 58, 0.78); box-shadow: 0 0 0 1px var(--ac); }
+.proc-opt input { margin-top: 3px; accent-color: var(--ac); }
+.proc-title { font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; width: 100%; }
+.proc-sub { font-size: 12px; color: var(--mu); margin-top: 2px; line-height: 1.35; }
+.diff-tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; }
+.diff-1 { background: rgba(46, 196, 182, 0.18); color: var(--ac); }
+.diff-2 { background: rgba(245, 183, 73, 0.18); color: var(--yw); }
+.diff-3 { background: rgba(255, 77, 94, 0.18); color: var(--rd); }
+
+select, input[type=date] {
+  width: 100%;
+  padding: 9px 11px;
+  background: #0b1118;
+  color: var(--tx);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+select:focus, input[type=date]:focus { border-color: var(--ac); }
+
+.btn-primary {
+  width: 100%;
+  background: var(--ac);
+  color: #04221f;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 14px;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Active OR HUD */
+#hud { display: none; pointer-events: none; position: absolute; inset: 0; z-index: 10; }
+#hud > .panel { pointer-events: auto; }
+
+/* Top-Left Procedure Checklist */
+#task { left: 12px; top: 12px; width: min(365px, 56vw); }
+.step-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 8px; }
+#tt { font-size: 14px; font-weight: 700; color: var(--tx); }
+#timer { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--ac); background: var(--ac-dim); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+#td { font-size: 12.5px; color: #b7c8d8; line-height: 1.4; display: block; min-height: 35px; }
+.progress-track { height: 6px; background: #1a2a3a; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0%; background: var(--ac); transition: width 0.35s ease; }
+
+#step-action-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+#act {
+  background: var(--ac);
+  color: #04221f;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: none;
+  box-shadow: 0 0 14px rgba(46, 196, 182, 0.35);
+  transition: transform 0.12s, filter 0.15s;
+}
+#act:hover { filter: brightness(1.08); transform: translateY(-1px); }
+#hint-pill { font-size: 11px; color: var(--yw); display: none; align-items: center; gap: 5px; font-weight: 600; }
+
+/* Top-Right Vitals Monitor */
+#vit { right: 12px; top: 12px; width: min(238px, 40vw); font-variant-numeric: tabular-nums; }
+.vit-row { display: flex; justify-content: space-between; align-items: baseline; }
+.vit-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--mu); text-transform: uppercase; }
+#hr { font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 700; color: #4dff9d; line-height: 1; }
+#ecg { width: 100%; height: 48px; display: block; margin: 6px 0; border-radius: 6px; background: rgba(8, 14, 20, 0.78); border: 1px solid #1b2c3d; }
+.vit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.vit-box { background: rgba(11, 17, 24, 0.6); border: 1px solid #1d2e40; border-radius: 7px; padding: 5px 8px; }
+.vit-val { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; font-weight: 700; }
+.meter-row { margin-top: 7px; }
+.meter-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--mu); margin-bottom: 3px; }
+.mini-bar { height: 5px; background: #1a2a3a; border-radius: 4px; overflow: hidden; }
+.mini-bar > i { display: block; height: 100%; width: 0%; transition: width 0.2s; }
+
+/* Camera & Anatomy Layer Controls */
+#view-bar {
+  right: 12px;
+  top: 256px;
+  width: min(238px, 40vw);
+  padding: 10px 12px;
+}
+.cam-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.chip-btn {
+  background: #182736;
+  color: var(--tx);
+  border: 1px solid #263b50;
+  border-radius: 7px;
+  padding: 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s;
+}
+.chip-btn:hover { background: #213549; }
+.chip-btn.active { background: var(--ac-dim); border-color: var(--ac); color: var(--ac); }
+
+.layer-slider-wrap { margin-top: 9px; }
+input[type=range] {
+  width: 100%;
+  accent-color: var(--ac);
+  cursor: pointer;
+  height: 5px;
+  background: #1a2a3a;
+  border-radius: 4px;
+}
+.util-row { display: flex; gap: 6px; margin-top: 8px; }
+.util-row .chip-btn { flex: 1; }
+
+/* Bottom Surgical Instrument Tray */
+#tools {
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+}
+.tool-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 82px;
+  padding: 8px 10px;
+  background: #162433;
+  color: var(--tx);
+  border: 1px solid #263b50;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+.tool-btn:hover { background: #1e3145; transform: translateY(-2px); }
+.tool-btn.active {
+  background: rgba(46, 196, 182, 0.22);
+  border-color: var(--ac);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(46, 196, 182, 0.28);
+}
+.tool-btn.recommended::after {
+  content: 'NEXT';
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  background: var(--yw);
+  color: #1c1302;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 5px;
+  letter-spacing: 0.04em;
+}
+.kbd-hint {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  color: var(--mu);
+  opacity: 0.85;
+}
+.tool-icon { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; margin-top: 2px; }
+
+/* Anatomy Hover Tooltip */
+#tip {
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  z-index: 15;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  max-width: 245px;
+  background: rgba(11, 17, 24, 0.94);
+  border: 1px solid #2d465e;
+  border-radius: 9px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.55);
+}
+
+/* Toast Notification */
+#toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-24px);
+  background: rgba(17, 27, 38, 0.96);
+  border: 1px solid var(--ac);
+  color: var(--tx);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.25s ease;
+  z-index: 18;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.warn { border-color: var(--rd); color: #ffd6da; }
+
+/* Post-Op Report Modal */
+#end {
+  inset: 0;
+  margin: auto;
+  width: min(440px, 92vw);
+  height: fit-content;
+  display: none;
+  z-index: 25;
+}
+.grade-circle {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  margin: 0 auto 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 800;
+  background: var(--ac-dim);
+  border: 2px solid var(--ac);
+  color: var(--ac);
+}
+.report-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0;
+  text-align: left;
+}
+.rep-item {
+  background: rgba(11, 17, 24, 0.65);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  padding: 8px 11px;
+}
+.rep-item small { display: block; font-size: 11px; color: var(--mu); }
+.rep-item b { font-family: 'JetBrains Mono', monospace; font-size: 15px; color: var(--tx); }
+
+@media (max-width: 720px) {
+  #task { width: calc(100vw - 24px); }
+  #vit { top: auto; bottom: 88px; right: 12px; width: 175px; padding: 9px 10px; }
+  #view-bar { top: auto; bottom: 88px; left: 12px; right: auto; width: 175px; padding: 9px 10px; }
+  #ecg { height: 34px; }
+  .tool-btn { min-width: 64px; padding: 7px 6px; font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- 1. Pre-Op Surgery Booking Desk Modal -->
+<div class="panel" id="book">
+  <div class="badge">OR Suite 04 · Interactive 3D Surgical Sim</div>
+  <h1>OR Simulator – Surgeon’s Day</h1>
+  <div style="color:var(--mu);font-size:13px">Select a surgical case, verify the patient chart, and scrub into the Operating Room.</div>
+
+  <h2>Select Procedure</h2>
+  <label class="proc-opt">
+    <input type="radio" name="pr" value="app" checked>
+    <div style="width:100%">
+      <div class="proc-title"><span>Appendectomy</span><span class="diff-tag diff-1">Routine</span></div>
+      <div class="proc-sub">Inflamed appendix, right lower quadrant (McBurney’s point). Ligate appendicular artery &amp; excise.</div>
+    </div>
+  </label>
+  <label class="proc-opt">
+    <input type="radio" name="pr" value="gb">
+    <div style="width:100%">
+      <div class="proc-title"><span>Cholecystectomy</span><span class="diff-tag diff-2">Moderate</span></div>
+      <div class="proc-sub">Gallbladder removal, right upper quadrant. Clip cystic artery &amp; resect from liver bed.</div>
+    </div>
+  </label>
+  <label class="proc-opt">
+    <input type="radio" name="pr" value="spl">
+    <div style="width:100%">
+      <div class="proc-title"><span>Trauma Splenectomy</span><span class="diff-tag diff-3">Critical</span></div>
+      <div class="proc-sub">Ruptured spleen, left upper quadrant. Evacuate hematoma, clamp splenic artery &amp; excise.</div>
+    </div>
+  </label>
+
+  <h2>Patient Chart</h2>
+  <select id="pt">
+    <option value="0">A. Sharma, 24M · Acute RLQ abdominal pain, rebound tenderness, WBC 16.4k</option>
+    <option value="1">R. Patel, 41F · Recurrent gallstone attacks, positive Murphy’s sign</option>
+    <option value="2">M. Costa, 33M · Blunt LUQ trauma, ruptured spleen with active hematoma</option>
+  </select>
+
+  <h2>Date &amp; OR Time Slot</h2>
+  <div style="display:flex;gap:8px">
+    <input type="date" id="dt">
+    <select id="tm" style="width:125px">
+      <option>08:00 AM</option>
+      <option>10:30 AM</option>
+      <option>02:15 PM</option>
+    </select>
+  </div>
+
+  <p id="conf" style="color:var(--ac);font-size:12.5px;min-height:18px;margin:10px 0"></p>
+  <button class="btn-primary" id="go">Confirm Booking &amp; Enter OR</button>
+</div>
+
+<!-- Toast Feedback -->
+<div id="toast"></div>
+
+<!-- Active OR HUD -->
+<div id="hud">
+  <!-- Top-Left Procedure Checklist HUD -->
+  <div class="panel" id="task">
+    <div class="step-header">
+      <span id="tt">1 · Anesthesia</span>
+      <span id="timer">00:00</span>
+    </div>
+    <small id="td">Administer general anesthesia before making an incision.</small>
+    <div id="step-action-row">
+      <button id="act">Administer Anesthesia (Space)</button>
+      <span id="hint-pill">● Drag along glowing incision line</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="prog"></div></div>
+  </div>
+
+  <!-- Top-Right Live Patient Vitals Monitor -->
+  <div class="panel" id="vit">
+    <div class="vit-row">
+      <span class="vit-lbl">ECG · Lead II</span>
+      <span class="vit-lbl" style="color:#4dff9d">SINUS</span>
+    </div>
+    <div class="vit-row" style="margin-top:2px">
+      <div><span id="hr">74</span> <small style="color:var(--mu);font-size:11px">bpm</small></div>
+      <div style="text-align:right">
+        <span class="vit-lbl">SpO₂</span><br>
+        <span class="vit-val" id="sp" style="color:var(--bl)">99%</span>
+      </div>
+    </div>
+    <canvas id="ecg" width="210" height="48"></canvas>
+    <div class="vit-grid">
+      <div class="vit-box">
+        <span class="vit-lbl">BP (mmHg)</span><br>
+        <span class="vit-val" id="bp">122/78</span>
+      </div>
+      <div class="vit-box">
+        <span class="vit-lbl">Anesthesia</span><br>
+        <span class="vit-val" id="anes-val" style="color:var(--yw)">Awake</span>
+      </div>
+    </div>
+    <div class="meter-row">
+      <div class="meter-head"><span>Blood Loss</span><span id="bl-ml">0 mL</span></div>
+      <div class="mini-bar"><i id="bl" style="background:var(--rd)"></i></div>
+    </div>
+  </div>
+
+  <!-- Camera Presets & Skin Opacity Controls -->
+  <div class="panel" id="view-bar">
+    <span class="vit-lbl">Camera View</span>
+    <div class="cam-btns">
+      <button class="chip-btn active" data-cam="overview">OR View</button>
+      <button class="chip-btn" data-cam="abdomen">Surgical Field</button>
+      <button class="chip-btn" data-cam="thorax">Thorax</button>
+    </div>
+    <div class="layer-slider-wrap">
+      <div class="meter-head"><span>Skin Opacity</span><span id="layer-lbl">35%</span></div>
+      <input type="range" id="layer-rng" min="0" max="100" value="35">
+    </div>
+    <div class="util-row">
+      <button class="chip-btn active" id="lab">Labels: On</button>
+      <button class="chip-btn active" id="snd">Audio: On</button>
+    </div>
+  </div>
+
+  <!-- Bottom Surgical Instrument Tray (Shortcuts 1–5) -->
+  <div class="panel" id="tools">
+    <button class="tool-btn active" data-tool="scalpel" title="Scalpel (Key 1)">
+      <span class="kbd-hint">1</span>
+      <svg class="tool-icon" viewBox="0 0 24 24"><path d="M19.5 4.5 14 10l-3 3-6.5 6.5c-.8.8-.3 2.1.8 2.1 2.3 0 4.8-.9 6.5-2.6L21 9.8c.8-.8.8-2.1 0-2.9l-.6-.6c-.8-.8-2.1-.8-2.9 0Z"/><path d="m12 12 2 2"/></svg>
+      <span>Scalpel</span>
+    </button>
+    <button class="tool-btn" data-tool="forceps" title="Forceps / Inspect (Key 2)">
+      <span class="kbd-hint">2</span>
+      <svg class="tool-icon" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+      <span>Forceps</span>
+    </button>
+    <button class="tool-btn" data-tool="clamp" title="Clamp / Cautery (Key 3)">
+      <span class="kbd-hint">3</span>
+      <svg class="tool-icon" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 16.5 17 5"/><path d="M16 16.5 7 5"/></svg>
+      <span>Clamp/Caut</span>
+    </button>
+    <button class="tool-btn" data-tool="suction" title="Suction (Key 4)">
+      <span class="kbd-hint">4</span>
+      <svg class="tool-icon" viewBox="0 0 24 24"><path d="M12 2v6"/><path d="M9 8h6l-1 11a2 2 0 0 1-4 0L9 8Z"/><path d="M7 22h10"/></svg>
+      <span>Suction</span>
+    </button>
+    <button class="tool-btn" data-tool="suture" title="Needle Driver / Suture (Key 5)">
+      <span class="kbd-hint">5</span>
+      <svg class="tool-icon" viewBox="0 0 24 24"><path d="M4 20c4-4 12-4 16 0"/><path d="M15 4a5 5 0 0 1 5 5c0 4-6 8-12 8"/><path d="m9 11 4-4"/></svg>
+      <span>Suture</span>
+    </button>
+  </div>
+</div>
+
+<!-- Anatomy Hover Tooltip -->
+<div id="tip"></div>
+
+<!-- 5. Post-Op Surgical Report Modal -->
+<div class="panel" id="end">
+  <div class="grade-circle" id="grade-badge">A</div>
+  <h1 id="et" style="text-align:center">Surgery Complete</h1>
+  <p id="es" style="color:var(--mu);font-size:13px;text-align:center;margin:6px 0 0"></p>
+  <div class="report-grid">
+    <div class="rep-item"><small>Elapsed Time</small><b id="rep-time">01:12</b></div>
+    <div class="rep-item"><small>Total Blood Loss</small><b id="rep-blood">25 mL</b></div>
+    <div class="rep-item"><small>Vessel Ligation</small><b id="rep-vessel">Secured</b></div>
+    <div class="rep-item"><small>Final Score</small><b id="rep-score">96 / 100</b></div>
+  </div>
+  <button class="btn-primary" id="new-case-btn">New Case</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  // Set default booking date to tomorrow
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  $('dt').value = tomorrow.toISOString().slice(0, 10);
+
+  // Sync procedure radio selection with corresponding patient chart
+  document.querySelectorAll('input[name="pr"]').forEach((radio, idx) => {
+    radio.addEventListener('change', () => { $('pt').selectedIndex = idx; });
+  });
+
+  // =========================================================================
+  // 1. PROCEDURAL WEB AUDIO API SYNTHESIZER
+  // =========================================================================
+  class ORSoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.lastAlarm = 0;
+    }
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    }
+    playBeep(spo2 = 99) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const freq = 520 + (Math.max(75, spo2) - 75) * 14;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.055, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+    playAlarm() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastAlarm < 1.3) return;
+      this.lastAlarm = now;
+      [0, 0.16].forEach(offset => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.06, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.13);
+      });
+    }
+    playIncision() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.16);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2200, now);
+      filter.Q.value = 2.4;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+    }
+    playCautery() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(148, now);
+      osc.frequency.linearRampToValueAtTime(116, now + 0.28);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    }
+    playSuction() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+    playSuture() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1350, now);
+      osc.frequency.exponentialRampToValueAtTime(600, now + 0.06);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+  }
+  const sfx = new ORSoundEngine();
+
+  // =========================================================================
+  // 2. THREE.JS OPERATING ROOM SUITE & LIGHTING
+  // =========================================================================
+  const cv = $('c');
+  const R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  R.shadowMap.enabled = true;
+  R.shadowMap.type = THREE.PCFSoftShadowMap;
+  R.toneMapping = THREE.ACESFilmicToneMapping;
+  R.toneMappingExposure = 1.14;
+
+  const S = new THREE.Scene();
+  S.background = new THREE.Color(0x0b1118);
+  S.fog = new THREE.FogExp2(0x0b1118, 0.055);
+
+  const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
+
+  // Lighting Rig
+  const hemiLight = new THREE.HemisphereLight(0xd9eeff, 0x1a2634, 0.68);
+  S.add(hemiLight);
+
+  const orSpotMain = new THREE.SpotLight(0xfffaf0, 1.7, 16, 0.52, 0.55, 1);
+  orSpotMain.position.set(0.35, 4.2, 0.5);
+  orSpotMain.castShadow = true;
+  orSpotMain.shadow.mapSize.set(1024, 1024);
+  orSpotMain.shadow.bias = -0.0005;
+  S.add(orSpotMain);
+
+  const orSpotFill = new THREE.SpotLight(0xdcf5ff, 0.85, 14, 0.65, 0.7, 1);
+  orSpotFill.position.set(-1.6, 3.6, -1.2);
+  S.add(orSpotFill);
+
+  const rimLight = new THREE.PointLight(0x2ec4b6, 0.65, 10);
+  rimLight.position.set(-2.8, 1.2, -2.5);
+  S.add(rimLight);
+
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.45, metalness: 0.06 }, o));
+
+  // Operating Room Architecture
+  const orGroup = new THREE.Group();
+  S.add(orGroup);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), mat(0x131e2a, { roughness: 0.35, metalness: 0.15 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -2.2;
+  floor.receiveShadow = true;
+  orGroup.add(floor);
+
+  const tileGrid = new THREE.GridHelper(22, 22, 0x243a4f, 0x182635);
+  tileGrid.position.y = -2.19;
+  orGroup.add(tileGrid);
+
+  // Sterile OR Back & Side Walls
+  const wallMat = mat(0x152230, { roughness: 0.65, metalness: 0.08 });
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(18, 8), wallMat);
+  backWall.position.set(0, 1.8, -5.2);
+  orGroup.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), wallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-5.8, 1.8, -0.5);
+  orGroup.add(leftWall);
+
+  const wallTrim = new THREE.Mesh(new THREE.BoxGeometry(18, 0.08, 0.06), mat(0x2ec4b6, { emissive: 0x0d3b36 }));
+  wallTrim.position.set(0, 0.6, -5.16);
+  orGroup.add(wallTrim);
+
+  // Operating Table & Hydraulic Pedestal
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 0.85, 24), mat(0x243444, { metalness: 0.6, roughness: 0.35 }));
+  pedestal.position.set(0, -1.78, -0.35);
+  orGroup.add(pedestal);
+
+  const tableBase = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.12, 4.6), mat(0x1f2e3d, { metalness: 0.55, roughness: 0.4 }));
+  tableBase.position.set(0, -1.34, -0.35);
+  tableBase.receiveShadow = true;
+  orGroup.add(tableBase);
+
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.11, 4.5), mat(0x15222e, { roughness: 0.75 }));
+  mattress.position.set(0, -1.23, -0.35);
+  mattress.receiveShadow = true;
+  orGroup.add(mattress);
+
+  // Overhead Surgical Light Rig
+  const lampGroup = new THREE.Group();
+  const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 12), mat(0x8fa3b5, { metalness: 0.7, roughness: 0.25 }));
+  lampArm.position.set(0.8, 3.2, 0.5);
+  lampArm.rotation.z = 0.35;
+  lampGroup.add(lampArm);
+
+  const lampHead = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 0.12, 28), mat(0xd8e4ee, { metalness: 0.4, roughness: 0.3 }));
+  lampHead.position.set(0.35, 2.35, 0.45);
+  lampHead.rotation.x = 0.2;
+  lampGroup.add(lampHead);
+
+  const lampLens = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.02, 28), new THREE.MeshBasicMaterial({ color: 0xfff8e7 }));
+  lampLens.position.set(0.35, 2.28, 0.45);
+  lampLens.rotation.x = 0.2;
+  lampGroup.add(lampLens);
+  orGroup.add(lampGroup);
+
+  // IV Stand with Fluid Bag & Drip Line
+  const ivGroup = new THREE.Group();
+  ivGroup.position.set(1.45, -2.2, 0.75);
+  const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 3.6, 12), mat(0x9fb2c4, { metalness: 0.8, roughness: 0.2 }));
+  ivPole.position.y = 1.8;
+  ivGroup.add(ivPole);
+  const ivBag = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, 0.07), mat(0x66d9ef, { transparent: true, opacity: 0.68, roughness: 0.15 }));
+  ivBag.position.set(-0.14, 3.25, 0);
+  ivGroup.add(ivBag);
+  orGroup.add(ivGroup);
+
+  // Anesthesia Workstation Tower behind patient's head
+  const anesTower = new THREE.Group();
+  anesTower.position.set(-1.55, -2.2, 1.9);
+  anesTower.rotation.y = 0.42;
+  const towerBody = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.15, 0.65), mat(0x1b2836, { metalness: 0.3, roughness: 0.5 }));
+  towerBody.position.y = 1.08;
+  anesTower.add(towerBody);
+  const anesScreen = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.4, 0.04), new THREE.MeshBasicMaterial({ color: 0x102833 }));
+  anesScreen.position.set(0, 2.38, 0.05);
+  anesTower.add(anesScreen);
+  const anesBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf5b749 }));
+  anesBeacon.position.set(0.32, 2.65, 0.05);
+  anesTower.add(anesBeacon);
+  orGroup.add(anesTower);
+
+  // Breathing Circuit Tube connecting Anesthesia Workstation to Patient Mask
+  const circuitCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.25, -0.45, 1.75),
+    new THREE.Vector3(-0.75, -0.55, 1.85),
+    new THREE.Vector3(-0.28, -0.68, 1.65),
+    new THREE.Vector3(0.0, -0.78, 1.56)
+  ]);
+  const breathingTube = new THREE.Mesh(new THREE.TubeGeometry(circuitCurve, 32, 0.022, 8), mat(0x4a7b8c, { roughness: 0.45 }));
+  orGroup.add(breathingTube);
+
+  // Mayo Instrument Stand
+  const mayoGroup = new THREE.Group();
+  mayoGroup.position.set(-1.38, -2.2, -1.1);
+  const mayoPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 12), mat(0x9fb2c4, { metalness: 0.8 }));
+  mayoPole.position.y = 0.675;
+  mayoGroup.add(mayoPole);
+  const mayoTray = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, 0.48), mat(0xb8c7d4, { metalness: 0.75, roughness: 0.25 }));
+  mayoTray.position.set(0.18, 1.35, 0);
+  mayoGroup.add(mayoTray);
+  orGroup.add(mayoGroup);
+
+  // =========================================================================
+  // 3. 3D HUMAN PATIENT MODEL, SKELETON, VASCULATURE & ORGANS
+  // =========================================================================
+  const body = new THREE.Group();
+  S.add(body);
+  // Supine patient orientation: local +Y = superior (head), local +Z = anterior (up)
+  body.rotation.x = -Math.PI / 2;
+  body.position.set(0, -0.74, -0.35);
+
+  const org = {};
+  const meshes = [];
+  const baseScales = {};
+
+  function addOrgan(name, geo, color, pos, scale, info, opts = {}) {
+    const m = new THREE.Mesh(geo, mat(color, Object.assign({ roughness: 0.36, metalness: 0.04 }, opts)));
+    m.position.set(...pos);
+    if (scale) {
+      m.scale.set(...scale);
+      baseScales[name] = new THREE.Vector3(...scale);
+    } else {
+      baseScales[name] = new THREE.Vector3(1, 1, 1);
+    }
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData = { name, info };
+    body.add(m);
+    org[name] = m;
+    meshes.push(m);
+    return m;
+  }
+
+  const SP = (r = 1) => new THREE.SphereGeometry(r, 32, 24);
+
+  // Semi-Transparent Skin Torso
+  const skinMat = mat(0xe2b49a, { transparent: true, opacity: 0.31, side: THREE.DoubleSide, depthWrite: false, roughness: 0.6 });
+  const skin = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      [[0.78, -1.15], [0.8, -0.8], [0.72, -0.3], [0.74, 0.3], [0.9, 0.9], [0.98, 1.3], [0.5, 1.5], [0.16, 1.65]]
+        .map(p => new THREE.Vector2(p[0], p[1])),
+      48
+    ),
+    skinMat
+  );
+  skin.scale.z = 0.65;
+  body.add(skin);
+
+  // Patient Head, Limbs, Anesthesia Mask & Sterile Surgical Drapes
+  const skMat = mat(0xd9a78c, { roughness: 0.68 });
+  const jt = (p, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), skMat); m.position.set(...p); body.add(m); };
+  const seg = (a, b, r1, r2, m = skMat) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), v = B.clone().sub(A);
+    const g = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, v.length(), 16), m);
+    g.position.copy(A).add(B).multiplyScalar(0.5);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+    body.add(g);
+  };
+
+  const hd = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 24), skMat);
+  hd.scale.set(0.88, 1.18, 1);
+  hd.position.set(0, 2.0, -0.28);
+  body.add(hd);
+  seg([0, 1.55, -0.12], [0, 1.85, -0.26], 0.12, 0.1);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.235, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), mat(0x1f7a72, { roughness: 0.9, side: THREE.DoubleSide }));
+  cap.scale.set(0.92, 1.2, 1.06);
+  cap.position.set(0, 2.0, -0.28);
+  body.add(cap);
+
+  const oxygenMask = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.12, 16), mat(0x7fd4e6, { transparent: true, opacity: 0.72 }));
+  oxygenMask.rotation.x = Math.PI / 2;
+  oxygenMask.position.set(0, 1.91, -0.04);
+  body.add(oxygenMask);
+
+  [-1, 1].forEach(s => {
+    jt([s * 0.98, 1.25, -0.36], 0.15);
+    jt([s * 1.12, 0.4, -0.45], 0.09);
+    jt([s * 1.22, -0.42, -0.46], 0.065);
+    seg([s * 0.98, 1.25, -0.36], [s * 1.12, 0.4, -0.45], 0.13, 0.09);
+    seg([s * 1.12, 0.4, -0.45], [s * 1.22, -0.42, -0.46], 0.09, 0.065);
+    jt([s * 0.3, -1.2, -0.4], 0.17);
+    jt([s * 0.31, -2.1, -0.43], 0.11);
+    seg([s * 0.3, -1.2, -0.4], [s * 0.31, -2.1, -0.43], 0.17, 0.11);
+  });
+
+  // Sterile Surgical Drapes
+  const drapeMat = mat(0x195e63, { roughness: 0.92 });
+  const lowerDrape = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.85, 0.68), drapeMat);
+  lowerDrape.position.set(0, -1.88, -0.24);
+  body.add(lowerDrape);
+
+  const upperDrape = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.65, 0.72), drapeMat);
+  upperDrape.position.set(0, 1.38, -0.16);
+  body.add(upperDrape);
+
+  // Skeletal Cage (Spine, Ribs, Sternum, Pelvis)
+  const boneMat = mat(0xe8e0cc, { roughness: 0.55 });
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.35, 14), boneMat);
+  spine.position.set(0, 0.2, -0.44);
+  body.add(spine);
+
+  for (let i = 0; i < 9; i++) {
+    const y = 1.25 - i * 0.105;
+    const rx = 0.44 + 0.14 * Math.sin((i + 1) / 10 * Math.PI);
+    const rz = 0.29 + 0.1 * Math.sin((i + 1) / 10 * Math.PI);
+    const rp = [];
+    for (let k = 0; k <= 24; k++) {
+      const f = 0.32 + k / 24 * (Math.PI * 2 - 0.64);
+      rp.push(new THREE.Vector3(rx * Math.sin(f), 0, rz * Math.cos(f)));
+    }
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rp), 44, 0.02, 6), boneMat);
+    rib.position.set(0, y, -0.04);
+    body.add(rib);
+  }
+  const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.68, 0.035), boneMat);
+  sternum.position.set(0, 1.0, 0.35);
+  body.add(sternum);
+
+  const pelvis = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.065, 10, 30), boneMat);
+  pelvis.rotation.x = Math.PI / 2.4;
+  pelvis.position.set(0, -0.95, -0.05);
+  pelvis.scale.set(1, 0.7, 1);
+  body.add(pelvis);
+
+  // Major Retroperitoneal Vessels (Abdominal Aorta & Inferior Vena Cava)
+  const aorta = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 1.55, 12), mat(0xd92638, { roughness: 0.3 }));
+  aorta.position.set(0.04, 0.15, -0.26);
+  aorta.userData = { name: 'Abdominal Aorta', info: 'Main systemic arterial trunk supplying oxygenated blood to the abdomen.' };
+  body.add(aorta);
+  meshes.push(aorta);
+
+  const ivc = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 1.55, 12), mat(0x2b5b9e, { roughness: 0.3 }));
+  ivc.position.set(-0.05, 0.15, -0.27);
+  ivc.userData = { name: 'Inferior Vena Cava', info: 'Large retroperitoneal vein returning deoxygenated blood to the right atrium.' };
+  body.add(ivc);
+  meshes.push(ivc);
+
+  // Internal Organs (x < 0 = Patient's Right; x > 0 = Patient's Left)
+  addOrgan('Lung (R)', SP(), 0xd98a95, [-0.29, 0.96, 0.02], [0.23, 0.41, 0.21], 'Right lung (3 lobes). Mechanically ventilated under anesthesia.', { transparent: true, opacity: 0.86 });
+  addOrgan('Lung (L)', SP(), 0xd98a95, [0.29, 0.96, 0.02], [0.21, 0.41, 0.21], 'Left lung (2 lobes + cardiac notch).', { transparent: true, opacity: 0.86 });
+  addOrgan('Heart', SP(), 0xc2253a, [0.09, 0.86, 0.15], [0.19, 0.25, 0.18], 'Four-chambered muscular pump; monitored via Lead II ECG.');
+  addOrgan('Liver', SP(), 0x7a2e1e, [-0.24, 0.44, 0.12], [0.48, 0.21, 0.28], 'Largest solid internal organ; sits in the right upper quadrant.');
+  addOrgan('Stomach', SP(), 0xe08a7a, [0.26, 0.38, 0.13], [0.26, 0.19, 0.19], 'J-shaped muscular digestive organ in the left upper quadrant.');
+  addOrgan('Kidney (R)', SP(), 0x9a3b3b, [-0.29, 0.08, -0.28], [0.11, 0.19, 0.09], 'Right retroperitoneal kidney.');
+  addOrgan('Kidney (L)', SP(), 0x9a3b3b, [0.29, 0.13, -0.28], [0.11, 0.19, 0.09], 'Left retroperitoneal kidney.');
+  addOrgan('Bladder', SP(), 0xe8b86a, [0, -0.82, 0.08], [0.16, 0.13, 0.14], 'Urinary bladder in the pelvic cavity.');
+
+  // Procedure Target Organs
+  addOrgan('Gallbladder', SP(), 0x3ea864, [-0.17, 0.29, 0.26], [0.068, 0.14, 0.068], 'Biliary reservoir beneath the liver. Target for Cholecystectomy.');
+  addOrgan('Spleen', SP(), 0x7c2348, [0.46, 0.42, 0.08], [0.14, 0.21, 0.13], 'Highly vascular lymphoid organ in LUQ. Ruptured in trauma case.');
+
+  // Small & Large Intestines
+  const siPts = [];
+  for (let i = 0; i <= 64; i++) {
+    const t = i / 64;
+    siPts.push(new THREE.Vector3(Math.sin(t * Math.PI * 9) * 0.36, -0.02 - t * 0.62 + Math.sin(t * 20) * 0.025, 0.19 + Math.cos(t * Math.PI * 9) * 0.11));
+  }
+  const smallIntestine = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(siPts), 180, 0.06, 12), mat(0xe8a096, { roughness: 0.35 }));
+  smallIntestine.userData = { name: 'Small Intestine', info: 'Coiled jejunum and ileum (~6 meters long).' };
+  body.add(smallIntestine);
+  meshes.push(smallIntestine);
+  org['Small intestine'] = smallIntestine;
+
+  const colonCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.48, -0.54, 0.13),
+    new THREE.Vector3(-0.5, 0.02, 0.13),
+    new THREE.Vector3(-0.28, 0.16, 0.2),
+    new THREE.Vector3(0.28, 0.16, 0.2),
+    new THREE.Vector3(0.5, 0.02, 0.13),
+    new THREE.Vector3(0.48, -0.5, 0.13),
+    new THREE.Vector3(0.14, -0.7, 0.1)
+  ]);
+  const colon = new THREE.Mesh(new THREE.TubeGeometry(colonCurve, 80, 0.072, 12), mat(0xc98868, { roughness: 0.4 }));
+  colon.userData = { name: 'Large Intestine', info: 'Ascending, transverse, and descending colon framing the small bowel.' };
+  body.add(colon);
+  meshes.push(colon);
+  org['Large intestine'] = colon;
+
+  const apx = addOrgan(
+    'Appendix',
+    new THREE.CylinderGeometry(0.032, 0.024, 0.23, 12),
+    0xff5947,
+    [-0.48, -0.66, 0.18],
+    null,
+    'Acutely inflamed vermiform appendix off the cecum (RLQ).',
+    { emissive: 0x440d05 }
+  );
+  apx.rotation.z = 0.55;
+
+  // Procedure-Specific Feeding Arteries (Must be clamped/cauterized before excision!)
+  const vessels = {
+    app: addOrgan('Appendicular Artery', new THREE.CylinderGeometry(0.015, 0.015, 0.18, 10), 0xff2a3c, [-0.41, -0.60, 0.19], null, 'Arterial branch feeding the appendix. Ligate before excision!', { emissive: 0x330005 }),
+    gb: addOrgan('Cystic Artery', new THREE.CylinderGeometry(0.016, 0.016, 0.18, 10), 0xff2a3c, [-0.11, 0.35, 0.24], null, 'Hepatocystic triangle artery. Clip/cauterize before gallbladder removal!', { emissive: 0x330005 }),
+    spl: addOrgan('Splenic Artery', new THREE.CylinderGeometry(0.021, 0.021, 0.2, 10), 0xff2a3c, [0.35, 0.40, 0.10], null, 'High-flow splenic hilar vessel. Clamp before splenectomy!', { emissive: 0x330005 })
+  };
+  vessels.app.rotation.z = -0.7;
+  vessels.gb.rotation.z = -0.6;
+  vessels.spl.rotation.z = 1.2;
+
+  // Pooled Blood / Hematoma Mesh
+  const bloodPool = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 16), mat(0x8a0714, { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88 }));
+  bloodPool.scale.set(1.2, 1.2, 0.25);
+  bloodPool.visible = false;
+  body.add(bloodPool);
+
+  // Surgical Field Overlay (Incision Guide Dots, Wound Opening, Sterile Retractors, 4 Suture Nodes & Stitches)
+  const fieldGroup = new THREE.Group();
+  body.add(fieldGroup);
+
+  const incisionDots = [];
+  for (let i = 0; i < 6; i++) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), new THREE.MeshBasicMaterial({ color: 0x2ec4b6 }));
+    dot.visible = false;
+    fieldGroup.add(dot);
+    incisionDots.push(dot);
+  }
+
+  const woundSlit = new THREE.Mesh(
+    new THREE.RingGeometry(0.02, 0.22, 24),
+    mat(0x7a0c18, { side: THREE.DoubleSide, roughness: 0.4 })
+  );
+  woundSlit.scale.set(1.2, 0.48, 1);
+  woundSlit.visible = false;
+  fieldGroup.add(woundSlit);
+
+  // Sterile Metal Surgical Retractors
+  const retractorMat = mat(0xcfdbe6, { metalness: 0.85, roughness: 0.2 });
+  const retTop = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.05), retractorMat);
+  const retBot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.05), retractorMat);
+  retTop.visible = false;
+  retBot.visible = false;
+  fieldGroup.add(retTop, retBot);
+
+  // 4 Suture Closure Nodes & Cross-Stitches
+  const sutureNodes = [];
+  const sutureThreads = [];
+  for (let i = 0; i < 4; i++) {
+    const node = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 12), new THREE.MeshBasicMaterial({ color: 0x2ec4b6 }));
+    node.visible = false;
+    fieldGroup.add(node);
+    sutureNodes.push(node);
+
+    const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 8), mat(0x5282ff));
+    thread.rotation.z = 0.25;
+    thread.visible = false;
+    fieldGroup.add(thread);
+    sutureThreads.push(thread);
+  }
+
+  // 3D Surgical Instrument Cursor hovering over patient
+  const toolCursor = new THREE.Group();
+  const handleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.55, 12), mat(0xb8c8d8, { metalness: 0.85, roughness: 0.2 }));
+  handleMesh.position.set(0, 0.34, 0);
+  const tipMesh = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.14, 10), mat(0x2ec4b6, { emissive: 0x135952 }));
+  tipMesh.rotation.x = Math.PI;
+  tipMesh.position.set(0, 0.05, 0);
+  toolCursor.add(handleMesh, tipMesh);
+  toolCursor.rotation.x = 0.45;
+  toolCursor.rotation.z = -0.35;
+  toolCursor.visible = false;
+  S.add(toolCursor);
+
+  // =========================================================================
+  // 4. PROCEDURES & CLINICAL STATE
+  // =========================================================================
+  const PROCEDURES = {
+    app: {
+      name: 'Appendectomy',
+      organName: 'Appendix',
+      vesselKey: 'app',
+      site: new THREE.Vector3(-0.46, -0.62, 0.45),
+      organOrigPos: new THREE.Vector3(-0.48, -0.66, 0.18),
+      vesselOrigPos: new THREE.Vector3(-0.41, -0.60, 0.19),
+      initialBlood: 0,
+      camTarget: new THREE.Vector3(-0.35, -0.58, 0.22)
+    },
+    gb: {
+      name: 'Cholecystectomy',
+      organName: 'Gallbladder',
+      vesselKey: 'gb',
+      site: new THREE.Vector3(-0.18, 0.30, 0.47),
+      organOrigPos: new THREE.Vector3(-0.17, 0.29, 0.26),
+      vesselOrigPos: new THREE.Vector3(-0.11, 0.35, 0.24),
+      initialBlood: 0,
+      camTarget: new THREE.Vector3(-0.15, -0.55, -0.65)
+    },
+    spl: {
+      name: 'Trauma Splenectomy',
+      organName: 'Spleen',
+      vesselKey: 'spl',
+      site: new THREE.Vector3(0.42, 0.40, 0.44),
+      organOrigPos: new THREE.Vector3(0.46, 0.42, 0.08),
+      vesselOrigPos: new THREE.Vector3(0.35, 0.40, 0.10),
+      initialBlood: 26,
+      camTarget: new THREE.Vector3(0.32, -0.55, -0.75)
+    }
+  };
+
+  let state = {
+    started: false,
+    procKey: 'app',
+    step: 0,
+    tool: 'scalpel',
+    elapsed: 0,
+    score: 100,
+    bloodLoss: 0, // 0..100% -> mL = *25
+    hr: 74,
+    anesthActive: false,
+    incisionProgress: 0,
+    isDraggingIncision: false,
+    organIdentified: false,
+    vesselClamped: false,
+    excisingAnim: false,
+    suturesClosed: 0,
+    labelsOn: true
+  };
+
+  // Camera Presets & Damped Orbit Controls
+  const CAM_PRESETS = {
+    overview: { az: 0.0, el: 0.92, dist: 5.8, look: new THREE.Vector3(0, -0.65, -0.35) },
+    abdomen:  { az: -0.08, el: 1.28, dist: 3.1, look: new THREE.Vector3(0, -0.65, -0.35) },
+    thorax:   { az: 0.15, el: 1.05, dist: 3.4, look: new THREE.Vector3(0, -0.6, -1.15) }
+  };
+  let camCur = { az: 0, el: 0.92, dist: 5.8, look: new THREE.Vector3(0, -0.65, -0.35) };
+  let camDest = { az: 0, el: 0.92, dist: 5.8, look: new THREE.Vector3(0, -0.65, -0.35) };
+
+  function setCameraPreset(key) {
+    const p = CAM_PRESETS[key];
+    if (!p) return;
+    camDest.az = p.az;
+    camDest.el = p.el;
+    camDest.dist = p.dist;
+    if (key === 'abdomen' && state.started) {
+      camDest.look.copy(PROCEDURES[state.procKey].camTarget);
+    } else {
+      camDest.look.copy(p.look);
+    }
+    document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === key));
+  }
+
+  document.querySelectorAll('[data-cam]').forEach(btn => {
+    btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+  });
+
+  // Skin Opacity Slider
+  $('layer-rng').addEventListener('input', e => {
+    const v = Number(e.target.value);
+    skin.visible = v > 3;
+    skin.material.opacity = (v / 100) * 0.88;
+    $('layer-lbl').textContent = `${v}%`;
+  });
+
+  $('lab').addEventListener('click', () => {
+    state.labelsOn = !state.labelsOn;
+    $('lab').textContent = 'Labels: ' + (state.labelsOn ? 'On' : 'Off');
+    $('lab').classList.toggle('active', state.labelsOn);
+    if (!state.labelsOn) $('tip').style.display = 'none';
+  });
+
+  $('snd').addEventListener('click', () => {
+    sfx.init();
+    sfx.muted = !sfx.muted;
+    $('snd').textContent = 'Audio: ' + (sfx.muted ? 'Off' : 'On');
+    $('snd').classList.toggle('active', !sfx.muted);
+  });
+
+  // Instrument Tray Selection & Keyboard Shortcuts (1–5)
+  function selectTool(toolName) {
+    state.tool = toolName;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === toolName));
+    const colors = { scalpel: 0x2ec4b6, forceps: 0x4da6ff, clamp: 0xf5b749, suction: 0x38bdf8, suture: 0xa78bfa };
+    tipMesh.material.color.setHex(colors[toolName] || 0x2ec4b6);
+  }
+  document.querySelectorAll('.tool-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      sfx.init();
+      selectTool(b.dataset.tool);
+    });
+  });
+
+  function setRecommendedTool(toolName) {
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('recommended', b.dataset.tool === toolName));
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isWarn = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = isWarn ? 'show warn' : 'show';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = ''; }, 2700);
+  }
+
+  // =========================================================================
+  // 5. 5-STEP INTERACTIVE SURGICAL WORKFLOW
+  // =========================================================================
+  function triggerAnesthesia() {
+    if (state.step !== 0) return;
+    sfx.init();
+    state.anesthActive = true;
+    state.hr = 62;
+    $('anes-val').textContent = 'General Anesthesia Active';
+    $('anes-val').style.color = 'var(--ac)';
+    anesBeacon.material.color.setHex(0x2ec4b6);
+
+    // Reveal sterile retractors and glowing incision guide on target site
+    incisionDots.forEach(d => { d.visible = true; });
+    retTop.visible = true;
+    retBot.visible = true;
+
+    showToast('General Anesthesia active (HR ~62 bpm). Incision guide & retractors placed.');
+    state.step = 1;
+    setCameraPreset('abdomen');
+    updateStepUI();
+  }
+
+  function triggerExcision() {
+    if (state.step !== 3 || state.excisingAnim) return;
+    sfx.playCautery();
+    state.excisingAnim = true;
+    showToast(`${PROCEDURES[state.procKey].organName} safely excised!`);
+  }
+
+  function updateStepUI() {
+    const cfg = PROCEDURES[state.procKey];
+    const s = state.step;
+    $('prog').style.width = `${(s / 5) * 100}%`;
+    $('act').style.display = 'none';
+    $('hint-pill').style.display = 'none';
+
+    if (s === 0) {
+      $('tt').textContent = '1 · Anesthesia';
+      $('td').textContent = `Activate the Anesthesia Workstation to sedate the patient before operating.`;
+      $('act').textContent = 'Administer Anesthesia (Space)';
+      $('act').style.display = 'inline-block';
+      setRecommendedTool('scalpel');
+    } else if (s === 1) {
+      $('tt').textContent = '2 · Incision';
+      $('td').textContent = 'Select Scalpel (Key 1) and click/drag across the glowing incision line on the abdomen.';
+      $('hint-pill').textContent = '● Drag Scalpel across glowing dots';
+      $('hint-pill').style.display = 'inline-flex';
+      selectTool('scalpel');
+      setRecommendedTool('scalpel');
+    } else if (s === 2) {
+      $('tt').textContent = '3 · Identify & Ligate';
+      if (!state.organIdentified) {
+        $('td').textContent = `Use Forceps (Key 2) to click and identify the ${cfg.organName}.`;
+        selectTool('forceps');
+        setRecommendedTool('forceps');
+      } else {
+        $('td').textContent = `${cfg.organName} confirmed! Now use Clamp/Cautery (Key 3) on the ${vessels[cfg.vesselKey].userData.name} before excision.`;
+        selectTool('clamp');
+        setRecommendedTool('clamp');
+      }
+    } else if (s === 3) {
+      $('tt').textContent = '4 · Excise Organ';
+      $('td').textContent = `Feeding artery ligated! Use Clamp/Cautery on the ${cfg.organName} or click "Excise Organ".`;
+      $('act').textContent = 'Excise Organ (Space)';
+      $('act').style.display = 'inline-block';
+      selectTool('clamp');
+      setRecommendedTool('clamp');
+    } else if (s === 4) {
+      $('tt').textContent = '5 · Suction & Suture Closure';
+      if (state.bloodLoss > 10) {
+        $('td').textContent = 'Blood pooled in surgical field! Use Suction (Key 4) to stabilize vitals before closing.';
+        selectTool('suction');
+        setRecommendedTool('suction');
+      } else {
+        $('td').textContent = `Use Needle Driver / Suture (Key 5) on all 4 suture nodes (${state.suturesClosed}/4 closed).`;
+        selectTool('suture');
+        setRecommendedTool('suture');
+      }
+    }
+  }
+
+  $('act').addEventListener('click', () => {
+    sfx.init();
+    if (state.step === 0) triggerAnesthesia();
+    else if (state.step === 3) triggerExcision();
+  });
+
+  // Keyboard Shortcuts: Spacebar for primary action, 1–5 for Instrument Tray
+  window.addEventListener('keydown', e => {
+    if (!state.started) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state.step === 0) triggerAnesthesia();
+      else if (state.step === 3) triggerExcision();
+    } else if (e.key === '1') { sfx.init(); selectTool('scalpel'); }
+    else if (e.key === '2') { sfx.init(); selectTool('forceps'); }
+    else if (e.key === '3') { sfx.init(); selectTool('clamp'); }
+    else if (e.key === '4') { sfx.init(); selectTool('suction'); }
+    else if (e.key === '5') { sfx.init(); selectTool('suture'); }
+  });
+
+  function setupCase(procKey) {
+    state.procKey = procKey;
+    const cfg = PROCEDURES[procKey];
+
+    Object.keys(org).forEach(k => {
+      org[k].visible = true;
+      org[k].scale.copy(baseScales[k]);
+      if (org[k].material.emissive) org[k].material.emissive.setHex(k === 'Appendix' ? 0x440d05 : 0x000000);
+    });
+    org.Appendix.position.copy(PROCEDURES.app.organOrigPos);
+    org.Gallbladder.position.copy(PROCEDURES.gb.organOrigPos);
+    org.Spleen.position.copy(PROCEDURES.spl.organOrigPos);
+
+    Object.keys(vessels).forEach(k => {
+      vessels[k].visible = true;
+      vessels[k].scale.set(1, 1, 1);
+      vessels[k].material.color.setHex(0xff2a3c);
+      vessels[k].material.emissive.setHex(0x330005);
+    });
+    vessels.app.position.copy(PROCEDURES.app.vesselOrigPos);
+    vessels.gb.position.copy(PROCEDURES.gb.vesselOrigPos);
+    vessels.spl.position.copy(PROCEDURES.spl.vesselOrigPos);
+
+    const site = cfg.site;
+    incisionDots.forEach((dot, i) => {
+      dot.visible = false;
+      dot.position.set(site.x - 0.16 + i * 0.064, site.y, site.z);
+    });
+    woundSlit.visible = false;
+    woundSlit.position.set(site.x, site.y, site.z - 0.01);
+    retTop.visible = false;
+    retBot.visible = false;
+    retTop.position.set(site.x, site.y + 0.12, site.z + 0.01);
+    retBot.position.set(site.x, site.y - 0.12, site.z + 0.01);
+
+    sutureNodes.forEach((n, i) => {
+      n.visible = false;
+      n.position.set(site.x - 0.135 + i * 0.09, site.y, site.z + 0.02);
+      sutureThreads[i].visible = false;
+      sutureThreads[i].position.set(site.x - 0.135 + i * 0.09, site.y, site.z + 0.01);
+    });
+
+    bloodPool.position.set(cfg.organOrigPos.x, cfg.organOrigPos.y, cfg.organOrigPos.z + 0.04);
+    bloodPool.visible = cfg.initialBlood > 0;
+    bloodPool.scale.set(0.6 + (cfg.initialBlood / 100) * 1.4, 0.6 + (cfg.initialBlood / 100) * 1.4, 0.25);
+
+    state.started = true;
+    state.step = 0;
+    state.elapsed = 0;
+    state.score = 100;
+    state.bloodLoss = cfg.initialBlood;
+    state.hr = cfg.initialBlood > 0 ? 110 : 74;
+    state.anesthActive = false;
+    state.incisionProgress = 0;
+    state.isDraggingIncision = false;
+    state.organIdentified = false;
+    state.vesselClamped = false;
+    state.excisingAnim = false;
+    state.suturesClosed = 0;
+
+    $('anes-val').textContent = 'Awake';
+    $('anes-val').style.color = 'var(--yw)';
+    anesBeacon.material.color.setHex(0xf5b749);
+    $('layer-rng').value = 35;
+    skin.visible = true;
+    skin.material.opacity = 0.31;
+    $('layer-lbl').textContent = '35%';
+
+    setCameraPreset('overview');
+    updateStepUI();
+  }
+
+  $('go').addEventListener('click', () => {
+    sfx.init();
+    const chosenProc = document.querySelector('input[name="pr"]:checked').value;
+    const ptName = $('pt').options[$('pt').selectedIndex].text.split('·')[0].trim();
+    $('conf').textContent = `✔ Booked: ${ptName} · ${$('dt').value} at ${$('tm').value}`;
+    $('go').disabled = true;
+    setTimeout(() => {
+      $('book').style.display = 'none';
+      $('hud').style.display = 'block';
+      setupCase(chosenProc);
+    }, 600);
+  });
+
+  $('new-case-btn').addEventListener('click', () => {
+    $('end').style.display = 'none';
+    $('hud').style.display = 'none';
+    $('book').style.display = 'block';
+    $('go').disabled = false;
+    $('conf').textContent = '';
+    toolCursor.visible = false;
+  });
+
+  // =========================================================================
+  // 6. POINTER RAYCASTING, PINCH ZOOM & SURGICAL INTERACTIONS
+  // =========================================================================
+  const ray = new THREE.Raycaster();
+  const mp = new THREE.Vector2();
+  let orbitDrag = false, lx = 0, ly = 0, pointerDownPos = { x: 0, y: 0 }, pinchDist = 0;
+
+  function updateMouseNDC(e) {
+    mp.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mp.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    ray.setFromCamera(mp, cam);
+  }
+
+  function addBleeding(amount, reason) {
+    state.bloodLoss = Math.min(100, state.bloodLoss + amount);
+    state.score = Math.max(0, state.score - amount * 1.4);
+    state.hr = Math.min(165, state.hr + amount * 1.2);
+    const cfg = PROCEDURES[state.procKey];
+    bloodPool.visible = state.bloodLoss > 2;
+    bloodPool.position.set(cfg.organOrigPos.x, cfg.organOrigPos.y, cfg.organOrigPos.z + 0.04);
+    const s = 0.5 + (state.bloodLoss / 100) * 1.6;
+    bloodPool.scale.set(s, s, 0.25);
+    if (reason) showToast(reason, true);
+    if (state.bloodLoss > 45) sfx.playAlarm();
+  }
+
+  function handleIncisionSweep(e) {
+    if (state.step !== 1 || state.tool !== 'scalpel') return;
+    updateMouseNDC(e);
+    const visibleDots = incisionDots.filter(d => d.visible);
+    const hits = ray.intersectObjects(visibleDots, false);
+    if (hits.length > 0) {
+      hits[0].object.visible = false;
+      state.incisionProgress++;
+      sfx.playIncision();
+
+      const ratio = state.incisionProgress / incisionDots.length;
+      woundSlit.visible = true;
+      woundSlit.scale.set(0.3 + ratio * 1.0, 0.15 + ratio * 0.38, 1);
+
+      if (state.incisionProgress >= incisionDots.length) {
+        state.isDraggingIncision = false;
+        skin.material.opacity = 0.08;
+        $('layer-rng').value = 9;
+        $('layer-lbl').textContent = '9%';
+        showToast('Incision opened! Internal anatomy exposed.');
+        state.step = 2;
+        updateStepUI();
+      }
+    }
+  }
+
+  function handleSurgicalClick(e) {
+    if (!state.started) return;
+    updateMouseNDC(e);
+    const cfg = PROCEDURES[state.procKey];
+    const targetOrgan = org[cfg.organName];
+    const targetVessel = vessels[cfg.vesselKey];
+
+    if (state.step === 0) {
+      showToast('Administer General Anesthesia first (Spacebar or top-left button)!', true);
+      return;
+    }
+
+    // Suction Tool: clears pooled blood at any open cavity step
+    if (state.tool === 'suction' && state.step >= 2) {
+      if (state.bloodLoss > 0) {
+        sfx.playSuction();
+        state.bloodLoss = Math.max(0, state.bloodLoss - 12);
+        state.hr = Math.max(62, state.hr - 5);
+        bloodPool.visible = state.bloodLoss > 2;
+        const s = 0.5 + (state.bloodLoss / 100) * 1.6;
+        bloodPool.scale.set(s, s, 0.25);
+        showToast(`Suctioned field — Total Blood Loss reduced to ${Math.round(state.bloodLoss * 25)} mL`);
+        updateStepUI();
+      } else {
+        showToast('Surgical field is clear of blood.');
+      }
+      return;
+    }
+
+    // Step 2: Identify target organ with Forceps, then Ligate feeding vessel with Clamp/Cautery
+    if (state.step === 2) {
+      const hitList = ray.intersectObjects(meshes, false);
+      if (!hitList.length) return;
+      const hitObj = hitList[0].object;
+
+      if (!state.organIdentified) {
+        if (hitObj === targetOrgan) {
+          if (state.tool === 'forceps') {
+            state.organIdentified = true;
+            targetOrgan.material.emissive.setHex(0x3a2e00);
+            showToast(`${cfg.organName} identified! Now clamp the ${targetVessel.userData.name}.`);
+            updateStepUI();
+          } else {
+            showToast('Select Forceps (Key 2) to inspect & identify the target organ.', true);
+          }
+        } else if (hitObj === targetVessel && state.tool === 'clamp') {
+          // Allow direct ligation if surgeon already spots the artery with Clamp
+          state.organIdentified = true;
+          sfx.playCautery();
+          state.vesselClamped = true;
+          targetVessel.material.color.setHex(0x8c9ba8);
+          targetVessel.material.emissive.setHex(0x111111);
+          targetVessel.scale.set(1.35, 0.9, 1.35);
+          showToast(`${targetVessel.userData.name} ligated!`);
+          state.step = 3;
+          updateStepUI();
+        } else {
+          showToast(`That is the ${hitObj.userData.name}. Locate the ${cfg.organName}.`, true);
+        }
+        return;
+      }
+
+      if (hitObj === targetVessel) {
+        if (state.tool === 'clamp') {
+          sfx.playCautery();
+          state.vesselClamped = true;
+          targetVessel.material.color.setHex(0x8c9ba8);
+          targetVessel.material.emissive.setHex(0x111111);
+          targetVessel.scale.set(1.35, 0.9, 1.35);
+          showToast(`${targetVessel.userData.name} clamped & cauterized!`);
+          state.step = 3;
+          updateStepUI();
+        } else {
+          showToast('Switch to Clamp/Cautery (Key 3) to ligate the feeding artery.', true);
+        }
+      } else if (hitObj === targetOrgan) {
+        sfx.playIncision();
+        addBleeding(24, `Hemorrhage! Ligate the ${targetVessel.userData.name} BEFORE excising!`);
+        updateStepUI();
+      } else {
+        sfx.playIncision();
+        addBleeding(8, `Inadvertent trauma to ${hitObj.userData.name}!`);
+        updateStepUI();
+      }
+      return;
+    }
+
+    // Step 3: Excise Target Organ
+    if (state.step === 3) {
+      const hitList = ray.intersectObjects(meshes, false);
+      if (!hitList.length) return;
+      const hitObj = hitList[0].object;
+
+      if (hitObj === targetOrgan) {
+        if (state.tool === 'clamp' || state.tool === 'scalpel') {
+          triggerExcision();
+        } else {
+          showToast('Use Clamp/Cautery (Key 3) or click "Excise Organ" to remove.', true);
+        }
+      } else if (hitObj !== targetVessel) {
+        addBleeding(6, `Careful! Avoid nicking ${hitObj.userData.name}.`);
+      }
+      return;
+    }
+
+    // Step 4: Suction & Suture Closure (4 suture nodes)
+    if (state.step === 4) {
+      if (state.bloodLoss > 10) {
+        showToast('Suction pooled blood (<250 mL) before closing the wound!', true);
+        selectTool('suction');
+        return;
+      }
+      if (state.tool !== 'suture') {
+        showToast('Select Needle Driver / Suture (Key 5) to place stitches.', true);
+        selectTool('suture');
+        return;
+      }
+      const activeNodes = sutureNodes.filter(n => n.visible);
+      const hits = ray.intersectObjects(activeNodes, false);
+      if (hits.length > 0) {
+        const node = hits[0].object;
+        const idx = sutureNodes.indexOf(node);
+        node.visible = false;
+        if (idx >= 0) sutureThreads[idx].visible = true;
+        sfx.playSuture();
+        state.suturesClosed++;
+        updateStepUI();
+
+        if (state.suturesClosed >= sutureNodes.length) {
+          retTop.visible = false;
+          retBot.visible = false;
+          woundSlit.scale.set(1.1, 0.08, 1);
+          finishSurgery();
+        }
+      }
+    }
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    sfx.init();
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+    lx = e.clientX;
+    ly = e.clientY;
+
+    if (state.started && state.step === 1 && state.tool === 'scalpel') {
+      updateMouseNDC(e);
+      const hits = ray.intersectObjects(incisionDots.filter(d => d.visible), false);
+      if (hits.length > 0) {
+        state.isDraggingIncision = true;
+        handleIncisionSweep(e);
+        return;
+      }
+    }
+    orbitDrag = true;
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (state.started) {
+      updateMouseNDC(e);
+      const hits = ray.intersectObjects([...meshes, skin], false);
+      if (hits.length > 0) {
+        toolCursor.visible = true;
+        toolCursor.position.copy(hits[0].point);
+      } else {
+        toolCursor.visible = false;
+      }
+
+      const organHits = ray.intersectObjects(meshes, false);
+      const tipEl = $('tip');
+      if (organHits.length > 0 && state.labelsOn && !orbitDrag) {
+        const u = organHits[0].object.userData;
+        tipEl.style.display = 'block';
+        tipEl.style.left = Math.min(window.innerWidth - 255, e.clientX + 14) + 'px';
+        tipEl.style.top = Math.min(window.innerHeight - 85, e.clientY + 14) + 'px';
+        tipEl.innerHTML = `<strong style="color:var(--ac)">${u.name}</strong><div style="color:var(--mu);font-size:11.5px;margin-top:2px">${u.info}</div>`;
+      } else {
+        tipEl.style.display = 'none';
+      }
+    }
+
+    if (state.isDraggingIncision) {
+      handleIncisionSweep(e);
+      return;
+    }
+
+    if (orbitDrag) {
+      camDest.az -= (e.clientX - lx) * 0.007;
+      camDest.el = Math.max(0.15, Math.min(1.48, camDest.el + (e.clientY - ly) * 0.006));
+      lx = e.clientX;
+      ly = e.clientY;
+    }
+  });
+
+  window.addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    if (orbitDrag && moved < 6 && e.target === cv) {
+      handleSurgicalClick(e);
+    }
+    orbitDrag = false;
+    state.isDraggingIncision = false;
+  });
+
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    camDest.dist = Math.max(2.1, Math.min(8.5, camDest.dist + e.deltaY * 0.0035));
+  }, { passive: false });
+
+  // Pinch-to-Zoom on Touch Screens
+  cv.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: true });
+
+  cv.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && pinchDist > 0) {
+      const newDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      camDest.dist = Math.max(2.1, Math.min(8.5, camDest.dist - (newDist - pinchDist) * 0.01));
+      pinchDist = newDist;
+    }
+  }, { passive: true });
+
+  function finishSurgery() {
+    state.started = false;
+    toolCursor.visible = false;
+    $('prog').style.width = '100%';
+
+    const finalScore = Math.max(0, Math.round(state.score - Math.max(0, state.elapsed - 90) * 0.08));
+    let grade = 'D', color = 'var(--rd)', note = 'Significant blood loss or intraoperative complications. Review vascular ligation protocol.';
+    if (finalScore >= 90) { grade = 'A'; color = 'var(--ac)'; note = 'Exemplary surgical precision, crisp vessel ligation, and minimal blood loss. Patient stable in PACU.'; }
+    else if (finalScore >= 75) { grade = 'B'; color = 'var(--bl)'; note = 'Successful operation with good hemostasis and smooth postoperative recovery.'; }
+    else if (finalScore >= 55) { grade = 'C'; color = 'var(--yw)'; note = 'Procedure completed, though elevated blood loss required extra fluid resuscitation.'; }
+
+    const mins = String(Math.floor(state.elapsed / 60)).padStart(2, '0');
+    const secs = String(Math.floor(state.elapsed % 60)).padStart(2, '0');
+
+    $('grade-badge').textContent = grade;
+    $('grade-badge').style.color = color;
+    $('grade-badge').style.borderColor = color;
+    $('et').textContent = `${PROCEDURES[state.procKey].name} Complete`;
+    $('es').textContent = note;
+    $('rep-time').textContent = `${mins}:${secs}`;
+    $('rep-blood').textContent = `${Math.round(state.bloodLoss * 25)} mL`;
+    $('rep-vessel').textContent = state.vesselClamped ? 'Secured' : 'Unclamped';
+    $('rep-score').textContent = `${finalScore} / 100`;
+    $('end').style.display = 'block';
+  }
+
+  // =========================================================================
+  // 7. LIVE P-QRS-T ECG SYNTHESIS & MAIN RENDER LOOP
+  // =========================================================================
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    R.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const ecgCtx = $('ecg').getContext('2d');
+  let ecgX = 0, ecgPrevY = 32, beatPhase = 0, beepTriggered = false, prevTime = 0;
+
+  function sampleECG(p) {
+    if (p > 0.10 && p < 0.20) return 0.18 * Math.sin(((p - 0.10) / 0.10) * Math.PI);
+    if (p >= 0.26 && p < 0.29) return -0.16 * Math.sin(((p - 0.26) / 0.03) * Math.PI);
+    if (p >= 0.29 && p < 0.34) return 1.0 * Math.sin(((p - 0.29) / 0.05) * Math.PI);
+    if (p >= 0.34 && p < 0.38) return -0.28 * Math.sin(((p - 0.34) / 0.04) * Math.PI);
+    if (p >= 0.52 && p < 0.68) return 0.26 * Math.sin(((p - 0.52) / 0.16) * Math.PI);
+    return 0;
+  }
+
+  function animate(nowMs) {
+    requestAnimationFrame(animate);
+    const t = nowMs * 0.001;
+    const dt = Math.min(t - prevTime, 0.05);
+    prevTime = t;
+
+    // Damped camera movement
+    camCur.az += (camDest.az - camCur.az) * 0.1;
+    camCur.el += (camDest.el - camCur.el) * 0.1;
+    camCur.dist += (camDest.dist - camCur.dist) * 0.1;
+    camCur.look.lerp(camDest.look, 0.1);
+
+    cam.position.set(
+      camCur.look.x + Math.sin(camCur.az) * Math.cos(camCur.el) * camCur.dist,
+      camCur.look.y + Math.sin(camCur.el) * camCur.dist,
+      camCur.look.z + Math.cos(camCur.az) * Math.cos(camCur.el) * camCur.dist
+    );
+    cam.lookAt(camCur.look);
+
+    // Synced Cardiac Cycle & Pulse Oximeter Tone
+    const freqHz = state.hr / 60;
+    beatPhase = (beatPhase + dt * freqHz) % 1;
+    if (beatPhase >= 0.30 && beatPhase < 0.45 && !beepTriggered) {
+      beepTriggered = true;
+      if (state.started) sfx.playBeep(Math.round(99 - state.bloodLoss * 0.22));
+    } else if (beatPhase < 0.25) {
+      beepTriggered = false;
+    }
+
+    // Proportionally accurate Heart Beat
+    const systolicPulse = Math.max(0, sampleECG(beatPhase));
+    const hb = baseScales['Heart'];
+    org['Heart'].scale.set(
+      hb.x * (1 + systolicPulse * 0.09),
+      hb.y * (1 + systolicPulse * 0.07),
+      hb.z * (1 + systolicPulse * 0.11)
+    );
+
+    // Ventilator Lung Expansion
+    const resp = Math.sin(t * 1.45) * 0.045;
+    const lr = baseScales['Lung (R)'], ll = baseScales['Lung (L)'];
+    org['Lung (R)'].scale.set(lr.x + resp * 0.35, lr.y + resp * 0.5, lr.z + resp * 0.45);
+    org['Lung (L)'].scale.set(ll.x + resp * 0.35, ll.y + resp * 0.5, ll.z + resp * 0.45);
+
+    // Pulse Incision Dots & Suture Nodes
+    incisionDots.forEach((d, i) => {
+      if (d.visible) d.scale.setScalar(1 + Math.sin(t * 6 + i * 0.5) * 0.25);
+    });
+    sutureNodes.forEach((n, i) => {
+      if (n.visible) n.scale.setScalar(1 + Math.sin(t * 6 + i) * 0.25);
+    });
+
+    // Organ Excision Animation
+    if (state.excisingAnim) {
+      const cfg = PROCEDURES[state.procKey];
+      const targetOrgan = org[cfg.organName];
+      targetOrgan.scale.multiplyScalar(Math.max(0.01, 1 - dt * 2.4));
+      targetOrgan.position.z += dt * 0.75;
+      if (targetOrgan.scale.x < 0.04) {
+        state.excisingAnim = false;
+        targetOrgan.visible = false;
+        vessels[cfg.vesselKey].visible = false;
+        sutureNodes.forEach(n => { n.visible = true; });
+        state.step = 4;
+        updateStepUI();
+      }
+    }
+
+    // Active Timer & Hemodynamic Drift
+    if (state.started) {
+      state.elapsed += dt;
+      const mins = String(Math.floor(state.elapsed / 60)).padStart(2, '0');
+      const secs = String(Math.floor(state.elapsed % 60)).padStart(2, '0');
+      $('timer').textContent = `${mins}:${secs}`;
+
+      const targetHR = (state.anesthActive ? 62 : 76) + state.bloodLoss * 0.72;
+      state.hr += (targetHR - state.hr) * dt * 0.6;
+    }
+
+    // Update Vitals Monitor Readouts
+    const spo2 = Math.round(Math.max(74, 99 - state.bloodLoss * 0.22));
+    const sysBP = Math.round(Math.max(68, 122 - state.bloodLoss * 0.55));
+    const diaBP = Math.round(Math.max(40, 78 - state.bloodLoss * 0.35));
+    $('hr').textContent = Math.round(state.hr);
+    $('hr').style.color = state.hr > 115 ? 'var(--rd)' : '#4dff9d';
+    $('bp').textContent = `${sysBP}/${diaBP}`;
+    $('sp').textContent = `${spo2}%`;
+    $('bl').style.width = `${state.bloodLoss}%`;
+    $('bl-ml').textContent = `${Math.round(state.bloodLoss * 25)} mL`;
+
+    // Render Sweep ECG Waveform
+    const ecgW = 210, ecgH = 48;
+    const signal = sampleECG(beatPhase);
+    const y = 32 - signal * 22 + (Math.random() - 0.5) * 0.7;
+    ecgCtx.fillStyle = 'rgba(8, 14, 20, 0.28)';
+    ecgCtx.fillRect(ecgX, 0, 8, ecgH);
+    ecgCtx.strokeStyle = state.bloodLoss > 50 ? '#ff4d5e' : '#4dff9d';
+    ecgCtx.lineWidth = 1.7;
+    ecgCtx.beginPath();
+    ecgCtx.moveTo(Math.max(0, ecgX - 2.2), ecgPrevY);
+    ecgCtx.lineTo(ecgX, y);
+    ecgCtx.stroke();
+    ecgPrevY = y;
+    ecgX += 2.2;
+    if (ecgX > ecgW) {
+      ecgX = 0;
+      ecgPrevY = y;
+    }
+
+    R.render(S, cam);
+  }
+
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
